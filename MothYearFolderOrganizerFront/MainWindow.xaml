@@ -13,12 +13,19 @@
         </Grid.RowDefinitions>
 
         <StackPanel Orientation="Horizontal" >
-            <Button Content="Select folder" HorizontalAlignment="Center" Margin="15"  VerticalAlignment="Center" Click="Button_Click_1"/>
-            <Button Content="Organize" HorizontalAlignment="Center" Margin="15" VerticalAlignment="Center" Click="Button_Click"/>
+            <Button x:Name="BtnSelectFolder" Content="Select folder" HorizontalAlignment="Center" Margin="15"  VerticalAlignment="Center" Click="Button_Click_1"/>
+            <Button x:Name="BtnOrganize" Content="Organize" HorizontalAlignment="Center" Margin="15" VerticalAlignment="Center" Click="Button_Click"/>
+            <Button x:Name="BtnCancel" Content="Cancel" HorizontalAlignment="Center" Margin="15" VerticalAlignment="Center" Click="Button_Click_Cancel" Visibility="Collapsed"/>
         </StackPanel>
 
-        <ScrollViewer Grid.Row="1">
-            <TextBox x:Name="Status" HorizontalAlignment="Left" Margin="47,0,0,0" TextWrapping="Wrap" VerticalAlignment="Center" Width="672" RenderTransformOrigin="-1.717,-9.345" Height="315"/>
-        </ScrollViewer>
+        <StackPanel Grid.Row="1" Orientation="Vertical" Margin="15,0,15,15">
+            <StackPanel Orientation="Horizontal" Margin="0,5,0,5">
+                <ProgressBar x:Name="ProgressBar" Height="20" Width="600" Minimum="0" Maximum="100" Value="0"/>
+                <TextBlock x:Name="ProgressTextControl" VerticalAlignment="Center" Margin="10,0,0,0" Text="0 / 0 files" Width="150"/>
+            </StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <TextBox x:Name="Status" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" AcceptsReturn="True" TextWrapping="Wrap" IsReadOnly="True" Height="200"/>
+            </ScrollViewer>
+        </StackPanel>
     </Grid>
 </Window>
