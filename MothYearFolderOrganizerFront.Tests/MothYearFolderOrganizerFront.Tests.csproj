@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <Compile Include="..\MothYearFolderOrganizerFront\Classes\Organizer.cs" Link="Classes\Organizer.cs" />
+    <Compile Include="..\MothYearFolderOrganizerFront\Classes\LogService.cs" Link="Classes\LogService.cs" />
   </ItemGroup>
 
 </Project>

@@ -9,33 +9,36 @@ namespace MothYearFolderOrganizerFront
 {
     public class Organizer
     {
+        private static readonly Lazy<LogService> _logService = new Lazy<LogService>(() => new LogService());
         public event Action<string> StatusUpdated;
         public event Action<int, int, string, int> ProgressChanged;
         private string _exePath = Assembly.GetExecutingAssembly().Location;
         public string Origin, Destination;
 
-        public void Organize()
-        {
-            throw new NotImplementedException("Use OrganizeAsync instead. Multithreading implementation will be added in Phase 2.");
-        }
-
         public async Task OrganizeAsync(CancellationToken cancellationToken = default)
         {
+            var log = _logService.Value;
+
             if (Origin == null)
             {
                 Origin = Path.GetDirectoryName(_exePath);  // Caminho da pasta com as imagens
+                log.Info($"Origem definida: {Origin}");
             }
 
             Destination = $@"{Origin}\Imagens Organizadas"; // Caminho onde serão salvas as pastas organizadas
+            log.Info($"Destino definido: {Destination}");
 
             if (!Directory.Exists(Origin))
             {
-                StatusUpdated.Invoke("A pasta de origem não existe.");
+                var msg = $"A pasta de origem não existe: {Origin}";
+                StatusUpdated?.Invoke(msg);
+                log.Error(msg);
                 return;
             }
 
             var files = Directory.GetFiles(Origin, "*.*", SearchOption.AllDirectories);
-            StatusUpdated.Invoke($"Foram encontrados {files.Length} na pasta");
+            log.Info($"Foram encontrados {files.Length} arquivos na pasta");
+            StatusUpdated?.Invoke($"Foram encontrados {files.Length} na pasta");
             ProgressChanged?.Invoke(0, files.Length, "", 0);
             var filesDict = SearchFiles(files);
             await CopiarArquivosEmPastasAsync(filesDict, files, cancellationToken);
@@ -43,8 +46,10 @@ namespace MothYearFolderOrganizerFront
 
         public Dictionary<string, List<string>> SearchFiles(string[] files)
         {
+            var log = _logService.Value;
             var arquivosPorData = new Dictionary<string, List<string>>();
 
+            log.Info($"Varredura iniciada com {files.Length} arquivos");
             StatusUpdated?.Invoke("**********************************************");
             StatusUpdated?.Invoke("Varrendo os arquivos...");
 
@@ -53,6 +58,7 @@ namespace MothYearFolderOrganizerFront
             foreach (var arquivo in files)
             {
                 var fileName = Path.GetFileName(arquivo);
+                log.Debug($"Processando arquivo {i} de {files.Length}: {fileName}");
                 ProgressChanged?.Invoke(i, files.Length, fileName, (int)((double)i / files.Length * 100));
                 StatusUpdated?.Invoke($"Abrindo o arquivo {i} de {files.Length}...");
                 StatusUpdated?.Invoke($"{files.Length - i} arquivos restantes");
@@ -71,48 +77,59 @@ namespace MothYearFolderOrganizerFront
                     if (!arquivosPorData.ContainsKey(chaveAnoMes))
                     {
                         arquivosPorData[chaveAnoMes] = new List<string>();
+                        log.Info($"Nova pasta de data criada: {chaveAnoMes}");
                     }
 
                     arquivosPorData[chaveAnoMes].Add(arquivo);
+                    log.Debug($"Arquivo {fileName} agrupado em {chaveAnoMes}");
                 }
                 catch (Exception ex)
                 {
-                    StatusUpdated?.Invoke($"Erro ao acessar arquivo {arquivo}: {ex.Message}");
+                    var msg = $"Erro ao acessar arquivo {arquivo}: {ex.Message}";
+                    StatusUpdated?.Invoke(msg);
+                    log.Error(msg, ex);
                 }
 
                 i++;
             }
 
+            log.Info($"Varredura concluída: {arquivosPorData.Count} grupos de data encontrados");
             return arquivosPorData;
         }
 
         public async Task CopiarArquivosEmPastasAsync(Dictionary<string, List<string>> filesByDate, string[] files, CancellationToken cancellationToken)
         {
+            var log = _logService.Value;
             await Task.Run(() =>
             {
-                StatusUpdated.Invoke("**********************************************");
-                StatusUpdated.Invoke("Copiando os arquivos...");
+                log.Info("Iniciando cópia dos arquivos");
+                StatusUpdated?.Invoke("**********************************************");
+                StatusUpdated?.Invoke("Copiando os arquivos...");
                 int i = 1;
+                int copiedCount = 0;
+                int skippedCount = 0;
+                int errorCount = 0;
+
                 foreach (var par in filesByDate)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     string destinationFolder = Path.Combine(Destination, par.Key);
                     Directory.CreateDirectory(destinationFolder);
+                    log.Debug($"Pasta de destino criada/verificada: {destinationFolder}");
 
                     foreach (var filePath in par.Value)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
                         try
                         {
-                            StatusUpdated.Invoke($"Copiando o arquivo {i} de {files.Length}...");
-                            StatusUpdated.Invoke($"{files.Length - i} arquivos restantes");
-                            ProgressChanged?.Invoke(i, files.Length, Path.GetFileName(filePath), (int)((double)i / files.Length * 100));
                             string fileName = Path.GetFileName(filePath);
                             string finalDestination = Path.Combine(destinationFolder, fileName);
 
                             if (!File.Exists(finalDestination))
                             {
                                 File.Copy(filePath, finalDestination);
+                                log.Info($"Copiado: {fileName} -> {par.Key}");
+                                copiedCount++;
                             }
                             else
                             {
@@ -128,18 +145,27 @@ namespace MothYearFolderOrganizerFront
                                 while (File.Exists(newDestination));
 
                                 File.Copy(filePath, newDestination);
+                                log.Warning($"Renomeado e copiado: {fileName} -> {Path.GetFileName(newDestination)} (duplicado)");
+                                copiedCount++;
                             }
                         }
                         catch (Exception ex)
                         {
-                            StatusUpdated.Invoke($"Erro ao copiar o arquivo {filePath}: {ex.Message}");
+                            var msg = $"Erro ao copiar o arquivo {filePath}: {ex.Message}";
+                            StatusUpdated?.Invoke(msg);
+                            log.Error(msg, ex);
+                            errorCount++;
                         }
                         i++;
+                        ProgressChanged?.Invoke(i, files.Length, Path.GetFileName(filePath), (int)((double)i / files.Length * 100));
+                        StatusUpdated?.Invoke($"Copiando o arquivo {i} de {files.Length}...");
+                        StatusUpdated?.Invoke($"{files.Length - i} arquivos restantes");
                     }
                 } // close foreach
 
+                log.Info($"Cópia concluída: {copiedCount} copiados, {skippedCount} pulados, {errorCount} erros");
                 ProgressChanged?.Invoke(files.Length, files.Length, "", 100);
-                StatusUpdated.Invoke("Arquivos organizados com sucesso.");
+                StatusUpdated?.Invoke("Arquivos organizados com sucesso.");
             });
         }
     }

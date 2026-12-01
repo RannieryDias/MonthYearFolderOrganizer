@@ -1,9 +1,9 @@
-﻿<Application x:Class="MothYearFolderOrganizerFront_.App"
+<Application x:Class="MothYearFolderOrganizerFront_.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:MothYearFolderOrganizerFront"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-         
+        <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
     </Application.Resources>
 </Application>
