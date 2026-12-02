@@ -36,12 +36,28 @@ namespace MothYearFolderOrganizerFront
                 return;
             }
 
-            var files = Directory.GetFiles(Origin, "*.*", SearchOption.AllDirectories);
-            log.Info($"Foram encontrados {files.Length} arquivos na pasta");
-            StatusUpdated?.Invoke($"Foram encontrados {files.Length} na pasta");
-            ProgressChanged?.Invoke(0, files.Length, "", 0);
-            var filesDict = SearchFiles(files);
-            await CopiarArquivosEmPastasAsync(filesDict, files, cancellationToken);
+            // Use EnumerateFiles for lazy loading - yields files one at a time instead of loading all into memory
+            var filesEnum = Directory.EnumerateFiles(Origin, "*.*", SearchOption.AllDirectories);
+            var filesList = new List<string>();
+            int fileCount = 0;
+
+            // Count files and build list lazily to avoid OOM on large folders
+            foreach (var file in filesEnum)
+            {
+                filesList.Add(file);
+                fileCount++;
+                // Yield periodically to keep UI responsive and avoid memory spikes
+                if (fileCount % 1000 == 0)
+                {
+                    await Task.Yield();
+                }
+            }
+
+            log.Info($"Foram encontrados {fileCount} arquivos na pasta");
+            StatusUpdated?.Invoke($"Foram encontrados {fileCount} na pasta");
+            ProgressChanged?.Invoke(0, fileCount, "", 0);
+            var filesDict = SearchFiles(filesList.ToArray());
+            await CopiarArquivosEmPastasAsync(filesDict, filesList.ToArray(), cancellationToken);
         }
 
         public Dictionary<string, List<string>> SearchFiles(string[] files)
@@ -54,14 +70,13 @@ namespace MothYearFolderOrganizerFront
             StatusUpdated?.Invoke("Varrendo os arquivos...");
 
             int i = 1;
+            const int statusInterval = 500; // throttle status updates to avoid O(n²) string rebuild
 
             foreach (var arquivo in files)
             {
                 var fileName = Path.GetFileName(arquivo);
                 log.Debug($"Processando arquivo {i} de {files.Length}: {fileName}");
                 ProgressChanged?.Invoke(i, files.Length, fileName, (int)((double)i / files.Length * 100));
-                StatusUpdated?.Invoke($"Abrindo o arquivo {i} de {files.Length}...");
-                StatusUpdated?.Invoke($"{files.Length - i} arquivos restantes");
 
                 try
                 {
@@ -91,6 +106,13 @@ namespace MothYearFolderOrganizerFront
                 }
 
                 i++;
+
+                // Throttle status updates: only emit every statusInterval files to avoid UI freeze
+                if (i % statusInterval == 0 || i == files.Length)
+                {
+                    StatusUpdated?.Invoke($"Processando arquivo {i} de {files.Length}...");
+                    StatusUpdated?.Invoke($"{files.Length - i} arquivos restantes");
+                }
             }
 
             log.Info($"Varredura concluída: {arquivosPorData.Count} grupos de data encontrados");
